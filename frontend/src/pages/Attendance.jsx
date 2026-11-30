@@ -670,41 +670,6 @@ export function Attendance({ attendance = [] }) {
 
       <div className="grid-2">
 
-        {/* RFID READER */}
-
-        <Panel title="RFID reader" icon={Nfc}>
-
-          <p className="muted">
-
-            First tap records an entry, the second
-            records an exit.
-
-            Records update automatically from the robot API.
-
-          </p>
-
-          <p className="big">
-
-            {inside.size}
-
-            <small> currently inside</small>
-
-          </p>
-
-          <button
-            type="button"
-            className="btn"
-            onClick={handleDownloadLog}
-            disabled={records.length === 0}
-          >
-
-            <Download size={16} />
-
-            Download log
-
-          </button>
-
-        </Panel>
 
         {/* EMPLOYEE REGISTRATION */}
 
@@ -1127,6 +1092,17 @@ export function Attendance({ attendance = [] }) {
         <Panel
           title="Attendance log"
           icon={UserCheck}
+          action={
+            <button
+              type="button"
+              className="btn"
+              onClick={handleDownloadLog}
+              disabled={records.length === 0}
+            >
+              <Download size={16} />
+              Download log
+            </button>
+          }
         >
 
           {records.length === 0 ? (
@@ -1161,54 +1137,23 @@ export function Attendance({ attendance = [] }) {
                 </thead>
 
                 <tbody>
-
-                  {records.map((r) => (
-
-                    <tr key={r.id}>
-
-                      <td className="mono">
-
-                        {r.employee_id || '—'}
-
-                      </td>
-
-                      <td>{r.name}</td>
-
-                      <td className="mono">
-
-                        {r.uid}
-
-                      </td>
-
-                      <td>
-
-                        <Badge
-                          tone={
-                            r.type === 'Entry'
-                              ? 'ok'
-                              : 'neutral'
-                          }
-                        >
-
-                          {r.type}
-
-                        </Badge>
-
-                      </td>
-
-                      <td>{time(r.time)}</td>
-
-                    </tr>
-
-                  ))}
-
-                </tbody>
-
-              </table>
-
-            </div>
-
-          )}
+                 {records.map((r) => (
+                        <tr key={r.id}>
+                          <td className="mono">{r.employee_id || '—'}</td>
+                          <td>{r.name}</td>
+                          <td className="mono">{r.uid}</td>
+                          <td>
+                            <Badge tone={r.type === 'Entry' ? 'ok' : 'neutral'}>
+                              {r.type}
+                            </Badge>
+                          </td>
+                          <td>{time(r.time)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
         </Panel>
 
