@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react'
 
 import {
@@ -30,13 +31,42 @@ const NAV = [
   ['about', 'About us', Info],
 ]
 
+const VALID_PAGES = [
+  'dashboard',
+  'warning',
+  'camera',
+  'attendance',
+  'about'
+]
+
 export default function App() {
 
   // ==============================
-  // CURRENT PAGE
+  // ROBOT TELEMETRY
   // ==============================
 
-  const [page, setPage] = useState('dashboard')
+  const d = useTelemetry()
+  const { t } = d
+
+  // ==============================
+  // CURRENT PAGE - RESTORE SAVED PAGE
+  // ==============================
+
+  const [page, setPage] = useState(() => {
+    const savedPage = localStorage.getItem('nexus-page')
+
+    return VALID_PAGES.includes(savedPage)
+      ? savedPage
+      : 'dashboard'
+  })
+
+  // ==============================
+  // SAVE PAGE WHENEVER IT CHANGES
+  // ==============================
+
+  useEffect(() => {
+    localStorage.setItem('nexus-page', page)
+  }, [page])
 
   // ==============================
   // AUTHENTICATION
@@ -121,13 +151,6 @@ export default function App() {
     setPage('dashboard')
 
   }
-
-  // ==============================
-  // ROBOT TELEMETRY
-  // ==============================
-
-  const d = useTelemetry()
-  const { t } = d
 
   // ==============================
   // ATTENDANCE ACCESS CONTROL

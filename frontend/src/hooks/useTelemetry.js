@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   API,
@@ -15,7 +16,15 @@ import { useAttendance } from './useAttendance'
 export { STATE_COPY, GAS_LIMIT }
 
 export function useTelemetry() {
-  const [mode, setModeState] = useState('house')
+  // Restore the previously selected mode when the page loads
+  const [mode, setModeState] = useState(() => {
+    const savedMode = localStorage.getItem('nexus-mode')
+
+    return savedMode === 'office' || savedMode === 'house'
+      ? savedMode
+      : 'house'
+  })
+
   const [online, setOnline] = useState(true)
   const [distance, setDistance] = useState(120)
   const [ir, setIr] = useState([0, 1, 0])
@@ -25,11 +34,20 @@ export function useTelemetry() {
 
   const log = useCallback(
     (level, message) =>
-      setEvents((e) => [{ id: crypto.randomUUID(), level, message, time: new Date() }, ...e].slice(0, 60)),
+      setEvents((e) => [
+        {
+          id: crypto.randomUUID(),
+          level,
+          message,
+          time: new Date(),
+        },
+        ...e,
+      ].slice(0, 60)),
     []
   )
 
   const { battery, voltage, syncBattery, simulateBatteryTick } = useBattery(82)
+
   const {
     gas,
     flame,
@@ -39,6 +57,7 @@ export function useTelemetry() {
     hazardDetected,
     syncGasFlame,
   } = useGasFlame(180, false)
+
   const { camUrl, syncCamera } = useCamera()
   const { attendance, syncAttendance, tapCard } = useAttendance(log)
 
@@ -50,7 +69,8 @@ export function useTelemetry() {
         try {
           const data = await fetchRobotStatus()
           setOnline(true)
-          if (data.mode) setModeState(data.mode)
+
+          // Do NOT overwrite the saved mode from backend polling
           if (typeof data.distance === 'number') setDistance(data.distance)
           if (Array.isArray(data.ir)) setIr(data.ir)
 
@@ -59,7 +79,8 @@ export function useTelemetry() {
           syncCamera(data.camUrl)
           syncAttendance(data.attendance)
 
-          // Only add backend alerts that correspond to active gas/flame and haven't been logged yet
+          // Only add backend alerts that correspond to active gas/flame
+          // and haven't been logged yet
           if (Array.isArray(data.alerts) && data.alerts.length > 0) {
             const freshAlerts = data.alerts
               .filter((a) => !seenAlertIds.current.has(a.id))
@@ -73,16 +94,19 @@ export function useTelemetry() {
               })
 
             if (freshAlerts.length > 0) {
-              setEvents((existing) => [...freshAlerts, ...existing].slice(0, 60))
+              setEvents((existing) =>
+                [...freshAlerts, ...existing].slice(0, 60)
+              )
             }
           }
         } catch {
           setOnline(false)
         }
+
         return
       }
 
-      // Safe baseline fallback when no API is configured (no random gas/flame spikes)
+      // Safe baseline fallback when no API is configured
       simulateBatteryTick()
       setDistance(rnd(40, 160))
       setIr([0, 1, 0])
@@ -90,6 +114,7 @@ export function useTelemetry() {
 
     tick()
     const id = setInterval(tick, 1500)
+
     return () => clearInterval(id)
   }, [syncBattery, syncGasFlame, syncCamera, syncAttendance, simulateBatteryTick])
 
@@ -97,18 +122,27 @@ export function useTelemetry() {
   useEffect(() => {
     if (hazardDetected && !wasHazard.current) {
       if (isFlameDetected && isGasDetected) {
-        log('critical', `Flame and high gas (${Math.round(gas)} ppm) detected by robot sensors.`)
+        log(
+          'critical',
+          `Flame and high gas (${Math.round(gas)} ppm) detected by robot sensors.`
+        )
       } else if (isFlameDetected) {
         log('critical', 'Flame detected by robot sensor.')
       } else if (isGasDetected) {
         log('critical', `Gas leak detected (${Math.round(gas)} ppm, limit ${GAS_LIMIT}).`)
       }
     }
+
     wasHazard.current = hazardDetected
   }, [hazardDetected, isFlameDetected, isGasDetected, gas, log])
 
+  // Save mode whenever the user changes it
   const setMode = (nextMode) => {
+    if (nextMode !== 'house' && nextMode !== 'office') return
+
+    localStorage.setItem('nexus-mode', nextMode)
     setModeState(nextMode)
+
     log('info', `Switched to ${nextMode} mode.`)
   }
 
