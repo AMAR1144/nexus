@@ -207,6 +207,11 @@ export function Attendance({ attendance = [] }) {
 
   const records = liveAttendance ?? attendance
 
+  // Count employees whose account is currently active
+  const activeEmployees = employees.filter(
+    (employee) => Number(employee.is_active) === 1
+  ).length
+
   // ==============================
   // START RFID REGISTRATION
   // ==============================
@@ -971,6 +976,12 @@ export function Attendance({ attendance = [] }) {
         <Panel
           title="Registered employees"
           icon={Users}
+          action={
+            <div className="attendance-active-count">
+              <span className="attendance-active-dot" />
+              {activeEmployees} Active Employees
+            </div>
+          }
         >
 
           <p className="muted">

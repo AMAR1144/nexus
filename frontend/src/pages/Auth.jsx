@@ -13,7 +13,7 @@ import logo from '/imgs/logo.png'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 
-export default function Auth({ onLogin }) {
+export default function Auth({ onLogin, onBack }) {
 
   const [nexId, setNexId] = useState('')
   const [password, setPassword] = useState('')
@@ -69,6 +69,12 @@ export default function Auth({ onLogin }) {
     <main className="auth-screen">
 
       <section className="auth-wrap">
+
+        {onBack && (
+          <button className="robot-back auth-back" type="button" onClick={onBack}>
+            <ArrowRight size={16} style={{ transform: 'rotate(180deg)' }} /> Back
+          </button>
+        )}
 
         <div className="auth-card">
 
