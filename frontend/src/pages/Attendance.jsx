@@ -1144,6 +1144,7 @@ export function Attendance({ attendance = [] }) {
         <Panel
           title="Attendance log"
           icon={UserCheck}
+          
           action={
             <button
               type="button"
