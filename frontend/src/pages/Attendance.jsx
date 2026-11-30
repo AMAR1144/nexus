@@ -673,6 +673,47 @@ export function Attendance({ attendance = [] }) {
 
     <>
 
+      <style>{`
+        /* Registered Employees: active count badge */
+        .attendance-active-count {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          min-height: 32px;
+          padding: 6px 12px;
+          border: 1px solid rgba(52, 211, 153, 0.28);
+          border-radius: 999px;
+          background: rgba(52, 211, 153, 0.10);
+          color: #34d399;
+          font-size: 12px;
+          font-weight: 650;
+          line-height: 1;
+          letter-spacing: 0.01em;
+          white-space: nowrap;
+          flex-shrink: 0;
+        }
+
+        .attendance-active-dot {
+          display: inline-block;
+          width: 8px;
+          height: 8px;
+          flex: 0 0 8px;
+          border-radius: 50%;
+          background: #34d399;
+          box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.13);
+        }
+
+        @media (max-width: 520px) {
+          .attendance-active-count {
+            gap: 6px;
+            min-height: 28px;
+            padding: 5px 9px;
+            font-size: 11px;
+          }
+        }
+      `}</style>
+
       <div className="grid-2">
 
         {/* RFID READER */}
