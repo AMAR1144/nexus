@@ -1144,15 +1144,15 @@ export function Attendance({ attendance = [] }) {
         <Panel
           title="Attendance log"
           icon={UserCheck}
-          
+
           action={
             <button
               type="button"
-              className="btn"
+              className="btn btn-download"
               onClick={handleDownloadLog}
               disabled={records.length === 0}
             >
-              <Download size={16} />
+              <Download size={14} />
               Download log
             </button>
           }
