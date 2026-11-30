@@ -1074,3 +1074,466 @@ main { min-width: 0; }
   }
 
 }
+
+/* NEXUS RFID REGISTRATION */
+
+.rfid-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.rfid-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rfid-field label {
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.rfid-field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+.rfid-field input:focus {
+  border-color: #3b82f6;
+}
+
+.rfid-field input::placeholder {
+  opacity: 0.45;
+}
+
+.rfid-form .btn {
+  align-self: flex-start;
+}
+
+.rfid-success {
+  color: #22c55e;
+  font-size: 13px;
+}
+
+.rfid-error {
+  color: #ef4444;
+  font-size: 13px;
+}
+
+.rfid-table-wrap {
+  overflow-x: auto;
+}
+
+/* =================================
+   NEXUS RFID SCANNER
+================================= */
+
+.rfid-scan-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px 16px;
+  min-height: 180px;
+  border: 1px dashed rgba(128, 128, 128, 0.35);
+  border-radius: 12px;
+  text-align: center;
+  transition: all 0.3s ease;
+}
+
+.rfid-scan-box.idle {
+  opacity: 0.8;
+}
+
+.rfid-scan-box.waiting,
+.rfid-scan-box.processing {
+  border-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.06);
+  color: #3b82f6;
+}
+
+.rfid-scan-box.success {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, 0.06);
+  color: #22c55e;
+}
+
+.rfid-scan-box.failed,
+.rfid-scan-box.expired {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.06);
+  color: #ef4444;
+}
+
+.rfid-scan-box strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.rfid-scan-box .muted {
+  font-size: 13px;
+}
+
+.rfid-countdown {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rfid-progress {
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(128, 128, 128, 0.15);
+}
+
+.rfid-progress-fill {
+  height: 100%;
+  background: #3b82f6;
+  border-radius: 10px;
+  transition: width 0.3s linear;
+}
+
+.rfid-pulse {
+  animation: rfidPulse 1.5s infinite;
+}
+
+.rfid-spinner {
+  animation: rfidSpin 1s linear infinite;
+}
+
+.rfid-field input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@keyframes rfidPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.4;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes rfidSpin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* =================================
+   NEXUS RFID REMOVE BUTTON
+================================= */
+
+.rfid-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 7px;
+  background: rgba(239, 68, 68, 0.08);
+  color: #ef4444;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.rfid-remove-btn:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: #ef4444;
+}
+
+.rfid-remove-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* =================================
+   AUTO GENERATED EMPLOYEE ID
+================================= */
+
+.rfid-field input[readonly] {
+  opacity: 0.8;
+  cursor: default;
+  font-family: monospace;
+  letter-spacing: 0.5px;
+}
+
+.rfid-field small {
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+/* =================================
+   MODAL OVERLAY
+================================= */
+
+.rfid-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(6px);
+  animation: rfidFadeIn 0.2s ease;
+}
+
+/* =================================
+   MODAL CONTAINER
+================================= */
+
+.rfid-modal {
+  width: 100%;
+  max-width: 440px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 28px;
+  background: var(--panel, #15171c);
+  color: var(--text, #f1f5f9);
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 16px;
+  box-shadow: 0 20px 80px rgba(0, 0, 0, 0.35);
+  animation: rfidModalIn 0.25s ease;
+}
+
+.rfid-modal h2 {
+  margin: 10px 0;
+  font-size: 21px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.rfid-modal > .muted {
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* =================================
+   MODAL ICON
+================================= */
+
+.rfid-modal-icon {
+  width: 64px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 15px;
+  border-radius: 50%;
+}
+
+.rfid-modal-icon.warning {
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.rfid-modal-icon.danger {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.rfid-modal-step {
+  display: block;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  opacity: 0.6;
+}
+
+/* =================================
+   EMPLOYEE DETAILS
+================================= */
+
+.rfid-modal-details {
+  margin: 20px 0;
+  padding: 15px;
+  border: 1px solid rgba(128, 128, 128, 0.2);
+  border-radius: 10px;
+  background: rgba(128, 128, 128, 0.05);
+}
+
+.rfid-modal-details > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  font-size: 13px;
+}
+
+.rfid-modal-details > div:not(:last-child) {
+  border-bottom: 1px solid rgba(128, 128, 128, 0.12);
+}
+
+.rfid-modal-details span {
+  opacity: 0.65;
+}
+
+.rfid-modal-details strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.rfid-modal-note {
+  font-size: 12px;
+  color: #22c55e;
+  text-align: center;
+  line-height: 1.6;
+}
+
+/* =================================
+   REMOVAL WARNING
+================================= */
+
+.rfid-removal-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(239, 68, 68, 0.2);
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.07);
+  color: #ef4444;
+  margin-bottom: 18px;
+}
+
+.rfid-removal-warning svg {
+  flex-shrink: 0;
+}
+
+.rfid-removal-warning p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* =================================
+   CONFIRMATION CHECKBOX
+================================= */
+
+.rfid-confirm-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(128, 128, 128, 0.2);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.rfid-confirm-checkbox input {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: #ef4444;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+/* =================================
+   MODAL ACTION BUTTONS
+================================= */
+
+.rfid-modal-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.rfid-modal-actions > button {
+  flex: 1;
+  justify-content: center;
+}
+
+.rfid-danger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 15px;
+  border: 1px solid #dc2626;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.rfid-danger-btn:hover:not(:disabled) {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.rfid-danger-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* =================================
+   ANIMATIONS
+================================= */
+
+@keyframes rfidFadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rfidModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 480px) {
+  .rfid-modal {
+    padding: 20px;
+  }
+
+  .rfid-modal-actions {
+    flex-direction: column;
+  }
+}

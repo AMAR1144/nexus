@@ -1,4 +1,3 @@
-
 import express from 'express'
 import cors from 'cors'
 import dotenv from 'dotenv'
@@ -12,6 +11,18 @@ const app = express()
 const PORT = process.env.PORT || 5000
 
 // ==============================
+// RFID CONFIGURATION
+// ==============================
+
+let registrationSession = null
+
+const REGISTRATION_TIMEOUT = 30000
+const RFID_COOLDOWN = 3000
+const RFID_DEVICE_KEY = process.env.RFID_DEVICE_KEY
+
+const recentScans = new Map()
+
+// ==============================
 // MIDDLEWARE
 // ==============================
 
@@ -21,6 +32,83 @@ app.use(express.json())
 app.set('json replacer', (key, value) =>
   typeof value === 'bigint' ? value.toString() : value
 )
+
+// ==============================
+// AUTHENTICATION MIDDLEWARE
+// ==============================
+
+function requireAuth(req, res, next) {
+  const token = req.headers.authorization?.split(' ')[1]
+
+  if (!token) {
+    return res.status(401).json({
+      message: 'Authentication required'
+    })
+  }
+
+  try {
+    req.user = jwt.verify(token, process.env.JWT_SECRET)
+    next()
+
+  } catch (error) {
+    return res.status(401).json({
+      message: 'Invalid or expired token'
+    })
+  }
+}
+
+// ==============================
+// ADMIN MIDDLEWARE
+// ==============================
+
+async function requireAdmin(req, res, next) {
+  try {
+    const rows = await pool.query(
+      `SELECT role, is_active
+       FROM users
+       WHERE id = ?
+       LIMIT 1`,
+      [req.user.id]
+    )
+
+    if (
+      !rows.length ||
+      Number(rows[0].is_active) !== 1 ||
+      rows[0].role !== 'admin'
+    ) {
+      return res.status(403).json({
+        message: 'Administrator access required'
+      })
+    }
+
+    next()
+
+  } catch (error) {
+    console.error('[ADMIN ERROR]', error)
+
+    res.status(500).json({
+      message: 'Failed to verify administrator'
+    })
+  }
+}
+
+// ==============================
+// RFID DEVICE AUTHENTICATION
+// ==============================
+
+function requireDevice(req, res, next) {
+
+  if (
+    !RFID_DEVICE_KEY ||
+    req.headers['x-device-key'] !== RFID_DEVICE_KEY
+  ) {
+    return res.status(401).json({
+      message: 'Unauthorized RFID device'
+    })
+  }
+
+  next()
+}
 
 // ==============================
 // SERVER STATUS
@@ -39,6 +127,7 @@ app.get('/', (req, res) => {
 
 app.get('/api/health', async (req, res) => {
   try {
+
     await pool.query('SELECT 1')
 
     res.json({
@@ -47,10 +136,12 @@ app.get('/api/health', async (req, res) => {
     })
 
   } catch (error) {
+
     res.status(503).json({
       server: 'online',
       database: 'disconnected'
     })
+
   }
 })
 
@@ -60,9 +151,9 @@ app.get('/api/health', async (req, res) => {
 
 app.post('/api/auth/login', async (req, res) => {
   try {
+
     const { nexId, password } = req.body
 
-    // Validate input
     if (
       typeof nexId !== 'string' ||
       typeof password !== 'string' ||
@@ -74,7 +165,6 @@ app.post('/api/auth/login', async (req, res) => {
       })
     }
 
-    // Find existing user
     const rows = await pool.query(
       `SELECT id, nex_id, full_name,
               password_hash, role, is_active
@@ -84,8 +174,7 @@ app.post('/api/auth/login', async (req, res) => {
       [nexId.trim()]
     )
 
-    // Check if user exists
-    if (rows.length === 0) {
+    if (!rows.length) {
       return res.status(401).json({
         message: 'Incorrect NEX ID or password.'
       })
@@ -93,7 +182,6 @@ app.post('/api/auth/login', async (req, res) => {
 
     const user = rows[0]
 
-    // Verify hashed password
     const validPassword = await bcrypt.compare(
       password,
       user.password_hash
@@ -105,14 +193,12 @@ app.post('/api/auth/login', async (req, res) => {
       })
     }
 
-    // Check account status
     if (Number(user.is_active) !== 1) {
       return res.status(403).json({
         message: 'Your account is inactive.'
       })
     }
 
-    // Generate JWT token
     const token = jwt.sign(
       {
         id: String(user.id),
@@ -125,10 +211,11 @@ app.post('/api/auth/login', async (req, res) => {
       }
     )
 
-    console.log(`[AUTH] Login successful: ${user.nex_id}`)
+    console.log(
+      `[AUTH] Login successful: ${user.nex_id}`
+    )
 
-    // Return authenticated user
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       message: 'Login successful',
       token,
@@ -141,11 +228,61 @@ app.post('/api/auth/login', async (req, res) => {
     })
 
   } catch (error) {
+
     console.error('[AUTH ERROR]', error)
 
-    return res.status(500).json({
+    res.status(500).json({
       message: 'Authentication server error.'
     })
+
+  }
+})
+
+// ==============================
+// VERIFY LOGIN SESSION
+// ==============================
+
+app.get('/api/auth/me', requireAuth, async (req, res) => {
+  try {
+
+    const rows = await pool.query(
+      `SELECT id, nex_id, full_name,
+              role, is_active
+       FROM users
+       WHERE id = ?
+       LIMIT 1`,
+      [req.user.id]
+    )
+
+    if (
+      !rows.length ||
+      Number(rows[0].is_active) !== 1
+    ) {
+      return res.status(401).json({
+        message: 'Invalid user session'
+      })
+    }
+
+    const user = rows[0]
+
+    res.json({
+      success: true,
+      user: {
+        id: String(user.id),
+        nexId: user.nex_id,
+        fullName: user.full_name,
+        role: user.role
+      }
+    })
+
+  } catch (error) {
+
+    console.error('[SESSION ERROR]', error)
+
+    res.status(500).json({
+      message: 'Failed to verify session'
+    })
+
   }
 })
 
@@ -155,6 +292,7 @@ app.post('/api/auth/login', async (req, res) => {
 
 app.post('/api/telemetry', async (req, res) => {
   try {
+
     const {
       mode = 'house',
       battery,
@@ -184,11 +322,13 @@ app.post('/api/telemetry', async (req, res) => {
     })
 
   } catch (error) {
+
     console.error('[TELEMETRY ERROR]', error)
 
     res.status(500).json({
       message: 'Failed to save telemetry'
     })
+
   }
 })
 
@@ -198,6 +338,7 @@ app.post('/api/telemetry', async (req, res) => {
 
 app.get('/api/telemetry/latest', async (req, res) => {
   try {
+
     const rows = await pool.query(`
       SELECT * FROM telemetry_logs
       ORDER BY id DESC
@@ -207,9 +348,11 @@ app.get('/api/telemetry/latest', async (req, res) => {
     res.json(rows[0] || null)
 
   } catch (error) {
+
     res.status(500).json({
       message: 'Failed to fetch telemetry'
     })
+
   }
 })
 
@@ -219,6 +362,7 @@ app.get('/api/telemetry/latest', async (req, res) => {
 
 app.get('/api/telemetry', async (req, res) => {
   try {
+
     const rows = await pool.query(`
       SELECT * FROM telemetry_logs
       ORDER BY id DESC
@@ -228,64 +372,747 @@ app.get('/api/telemetry', async (req, res) => {
     res.json(rows)
 
   } catch (error) {
+
     res.status(500).json({
       message: 'Failed to fetch telemetry history'
     })
+
   }
 })
 
 // ==============================
-// RFID ATTENDANCE
+// MANUAL EMPLOYEE REGISTRATION
 // ==============================
 
-app.post('/api/attendance', async (req, res) => {
-  try {
-    const { uid, name, event_type } = req.body
+app.post(
+  '/api/employees',
+  requireAuth,
+  requireAdmin,
+  async (req, res) => {
 
-    if (!uid || !['Entry', 'Exit'].includes(event_type)) {
-      return res.status(400).json({
-        message: 'Invalid attendance data'
+    try {
+
+      const employee_id = String(
+        req.body.employee_id ?? ''
+      ).trim()
+
+      const name = String(
+        req.body.name ?? ''
+      ).trim()
+
+      const uid = String(
+        req.body.uid ?? ''
+      ).trim().toUpperCase()
+
+      if (
+        !/^EMP-\d{5}$/.test(employee_id) ||
+        !name ||
+        name.length > 120 ||
+        !/^(?:[0-9A-F]{8}|[0-9A-F]{14}|[0-9A-F]{20})$/.test(uid)
+      ) {
+        return res.status(400).json({
+          message: 'Invalid employee details'
+        })
+      }
+
+      const result = await pool.query(
+        `INSERT INTO employees
+         (employee_id, name, uid)
+         VALUES (?, ?, ?)`,
+        [employee_id, name, uid]
+      )
+
+      res.status(201).json({
+        success: true,
+        message: 'Employee registered successfully',
+        employee: {
+          id: String(result.insertId),
+          employee_id,
+          name,
+          uid,
+          is_active: true
+        }
+      })
+
+    } catch (error) {
+
+      if (error.code === 'ER_DUP_ENTRY') {
+        return res.status(409).json({
+          message: 'Employee ID or RFID card already registered'
+        })
+      }
+
+      console.error('[EMPLOYEE ERROR]', error)
+
+      res.status(500).json({
+        message: 'Failed to register employee'
+      })
+
+    }
+  }
+)
+
+// ==============================
+// GET REGISTERED EMPLOYEES
+// ==============================
+
+app.get(
+  '/api/employees',
+  requireAuth,
+  requireAdmin,
+  async (req, res) => {
+
+    try {
+
+      const rows = await pool.query(`
+        SELECT
+          id,
+          employee_id,
+          name,
+          uid,
+          is_active,
+          created_at
+        FROM employees
+        WHERE is_active = TRUE AND uid IS NOT NULL
+        ORDER BY employee_id ASC
+      `)
+
+      res.json(rows)
+
+    } catch (error) {
+
+      console.error('[EMPLOYEE ERROR]', error)
+
+      res.status(500).json({
+        message: 'Failed to fetch employees'
+      })
+
+    }
+  }
+)
+
+// ==============================
+// NEXT EMPLOYEE ID
+// ==============================
+
+app.get('/api/employees/next-id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const rows = await pool.query(`
+      SELECT COALESCE(MAX(CAST(SUBSTRING(employee_id, 5) AS UNSIGNED)), 0) AS max_id
+      FROM employees
+      WHERE employee_id REGEXP '^EMP-[0-9]{5}$'
+    `)
+    const next = Number(rows[0].max_id) + 1
+    if (next > 99999) {
+      return res.status(409).json({ message: 'Employee ID limit reached' })
+    }
+    res.json({ employee_id: `EMP-${String(next).padStart(5, '0')}` })
+  } catch (error) {
+    console.error('[NEXT ID ERROR]', error)
+    res.status(500).json({ message: 'Failed to generate employee ID' })
+  }
+})
+
+// ==============================
+// SAFE RFID UNASSIGNMENT
+// ==============================
+
+app.delete('/api/employees/:id', requireAuth, requireAdmin, async (req, res) => {
+  const id = req.params.id
+  const { confirmed, uid } = req.body ?? {}
+
+  if (!/^[1-9][0-9]{0,18}$/.test(id) || confirmed !== true || typeof uid !== 'string') {
+    return res.status(400).json({ message: 'Employee ID, card UID and explicit confirmation required' })
+  }
+
+  let connection
+  try {
+    connection = await pool.getConnection()
+    await connection.beginTransaction()
+
+    const rows = await connection.query(`
+      SELECT id, employee_id, name, uid, is_active
+      FROM employees WHERE id = ? FOR UPDATE
+    `, [id])
+    const employee = rows[0]
+
+    if (!employee || Number(employee.is_active) !== 1 || !employee.uid) {
+      await connection.rollback()
+      return res.status(404).json({ message: 'Active employee not found' })
+    }
+
+    if (employee.uid !== uid.trim().toUpperCase()) {
+      await connection.rollback()
+      return res.status(409).json({ message: 'Card assignment changed. Refresh and confirm again.' })
+    }
+
+    const previous = await connection.query(`
+      SELECT event_type FROM attendance_logs
+      WHERE employee_ref = ? ORDER BY id DESC LIMIT 1
+    `, [employee.id])
+
+    if (previous[0]?.event_type === 'Entry') {
+      await connection.rollback()
+      return res.status(409).json({ message: 'Employee is currently inside. Record Exit before removing the card.' })
+    }
+
+    await connection.query(`
+      UPDATE employees
+      SET uid = NULL, is_active = FALSE, removed_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `, [employee.id])
+
+    await connection.commit()
+    recentScans.delete(employee.uid)
+    console.log(`[RFID] Card unassigned from ${employee.employee_id}`)
+    res.json({ success: true, message: 'RFID card successfully unassigned', employee_id: employee.employee_id, uid: employee.uid })
+  } catch (error) {
+    if (connection) await connection.rollback().catch(() => {})
+    console.error('[EMPLOYEE REMOVE ERROR]', error)
+    res.status(500).json({ message: 'Failed to unassign RFID card' })
+  } finally {
+    if (connection) connection.release()
+  }
+})
+
+// ==============================
+// CHECK REGISTRATION EXPIRY
+// ==============================
+
+function checkRegistrationExpiry() {
+
+  if (
+    registrationSession?.status === 'waiting' &&
+    Date.now() >= registrationSession.expiresAt
+  ) {
+    registrationSession.status = 'expired'
+
+    registrationSession.message =
+      'Registration timed out'
+
+    console.log('[RFID] Registration expired')
+  }
+}
+
+// ==============================
+// START RFID REGISTRATION
+// ==============================
+
+app.post(
+  '/api/rfid/register/start',
+  requireAuth,
+  requireAdmin,
+  async (req, res) => {
+
+    try {
+
+      const employee_id = String(
+        req.body.employee_id ?? ''
+      ).trim()
+
+      const name = String(
+        req.body.name ?? ''
+      ).trim()
+
+      if (
+        !/^EMP-\d{5}$/.test(employee_id) ||
+        !name ||
+        name.length > 120
+      ) {
+        return res.status(400).json({
+          message: 'Valid employee ID and name required'
+        })
+      }
+
+      const existing = await pool.query(
+        `SELECT id FROM employees
+         WHERE employee_id = ?
+         LIMIT 1`,
+        [employee_id]
+      )
+
+      if (existing.length > 0) {
+        return res.status(409).json({
+          message: 'Employee ID already exists'
+        })
+      }
+
+      checkRegistrationExpiry()
+
+      if (
+        registrationSession?.status === 'waiting' ||
+        registrationSession?.status === 'processing'
+      ) {
+        return res.status(409).json({
+          message: 'Another registration is in progress'
+        })
+      }
+
+      registrationSession = {
+        employee_id,
+        name,
+        owner: String(req.user.id),
+        status: 'waiting',
+        uid: null,
+        message: 'Tap RFID card on the reader',
+        expiresAt: Date.now() + REGISTRATION_TIMEOUT
+      }
+
+      console.log('================================')
+      console.log('[RFID] REGISTRATION STARTED')
+      console.log(`Employee ID: ${employee_id}`)
+      console.log(`Employee Name: ${name}`)
+      console.log('Waiting for RFID card...')
+      console.log('================================')
+
+      res.json({
+        success: true,
+        message: 'Tap RFID card on the reader',
+        session: registrationSession
+      })
+
+    } catch (error) {
+
+      console.error('[RFID REGISTER ERROR]', error)
+
+      res.status(500).json({
+        message: 'Failed to start registration'
+      })
+
+    }
+  }
+)
+
+// ==============================
+// GET REGISTRATION STATUS
+// ==============================
+
+app.get(
+  '/api/rfid/register/status',
+  requireAuth,
+  requireAdmin,
+  (req, res) => {
+
+    checkRegistrationExpiry()
+
+    if (
+      !registrationSession ||
+      registrationSession.owner !== String(req.user.id)
+    ) {
+      return res.json({
+        status: 'idle'
       })
     }
 
-    await pool.query(
-      `INSERT INTO attendance_logs
-       (uid, name, event_type)
-       VALUES (?, ?, ?)`,
-      [uid, name ?? null, event_type]
-    )
+    res.json(registrationSession)
 
-    res.status(201).json({
-      success: true,
-      message: 'Attendance recorded'
-    })
-
-  } catch (error) {
-    console.error('[ATTENDANCE ERROR]', error)
-
-    res.status(500).json({
-      message: 'Failed to record attendance'
-    })
   }
+)
+
+// ==============================
+// CANCEL REGISTRATION
+// ==============================
+
+app.post(
+  '/api/rfid/register/cancel',
+  requireAuth,
+  requireAdmin,
+  (req, res) => {
+
+    checkRegistrationExpiry()
+
+    if (
+      !registrationSession ||
+      registrationSession.owner !== String(req.user.id)
+    ) {
+      return res.json({
+        success: true,
+        status: 'idle'
+      })
+    }
+
+    if (registrationSession.status === 'processing') {
+      return res.status(409).json({
+        message: 'Registration is being processed'
+      })
+    }
+
+    if (registrationSession.status === 'waiting') {
+
+      registrationSession.status = 'cancelled'
+
+      registrationSession.message =
+        'Registration cancelled'
+
+      console.log('[RFID] Registration cancelled')
+
+    }
+
+    res.json({
+      success: true,
+      status: registrationSession.status
+    })
+
+  }
+)
+
+// ==============================
+// RECEIVE RFID CARD SCAN
+// ==============================
+
+app.post(
+  '/api/rfid/scan',
+  requireDevice,
+  async (req, res) => {
+
+    const uid = String(
+      req.body.uid ?? ''
+    ).trim().toUpperCase()
+
+    if (
+      !/^(?:[0-9A-F]{8}|[0-9A-F]{14}|[0-9A-F]{20})$/.test(uid)
+    ) {
+      return res.status(400).json({
+        message: 'Invalid RFID UID'
+      })
+    }
+
+    console.log(`[RFID] Card scanned: ${uid}`)
+
+    let connection
+
+    try {
+
+      checkRegistrationExpiry()
+
+      // ==============================
+      // REGISTRATION PROCESSING
+      // ==============================
+
+      if (registrationSession?.status === 'processing') {
+
+        return res.status(409).json({
+          message: 'Registration is being processed'
+        })
+
+      }
+
+      // ==============================
+      // REGISTRATION MODE
+      // ==============================
+
+      if (registrationSession?.status === 'waiting') {
+
+        const session = registrationSession
+
+        session.status = 'processing'
+
+        try {
+
+          await pool.query(
+            `INSERT INTO employees
+             (employee_id, name, uid)
+             VALUES (?, ?, ?)`,
+            [
+              session.employee_id,
+              session.name,
+              uid
+            ]
+          )
+
+          session.status = 'success'
+          session.uid = uid
+
+          session.message =
+            'RFID card registered successfully'
+
+          // Prevent immediate attendance after registration
+
+          recentScans.set(uid, Date.now())
+
+          console.log('================================')
+          console.log('[RFID] REGISTRATION SUCCESSFUL')
+          console.log(`Employee ID: ${session.employee_id}`)
+          console.log(`Name: ${session.name}`)
+          console.log(`Card UID: ${uid}`)
+          console.log('================================')
+
+          return res.status(201).json({
+            success: true,
+            action: 'registered',
+            employee_id: session.employee_id,
+            name: session.name,
+            uid,
+            message: session.message
+          })
+
+        } catch (error) {
+
+          session.status = 'failed'
+
+          session.message =
+            error.code === 'ER_DUP_ENTRY'
+              ? 'Card or employee ID already registered'
+              : 'Registration failed'
+
+          console.error('[RFID REGISTER ERROR]', error)
+
+          return res.status(
+            error.code === 'ER_DUP_ENTRY' ? 409 : 500
+          ).json({
+            success: false,
+            action: 'registration_failed',
+            message: session.message
+          })
+
+        }
+
+      }
+
+      // ==============================
+      // NORMAL ATTENDANCE MODE
+      // ==============================
+
+      connection = await pool.getConnection()
+
+      await connection.beginTransaction()
+
+      // Find employee using RFID UID
+
+      const employees = await connection.query(
+        `SELECT
+           id,
+           employee_id,
+           name,
+           uid,
+           is_active
+         FROM employees
+         WHERE uid = ?
+         FOR UPDATE`,
+        [uid]
+      )
+
+      // ==============================
+      // UNKNOWN CARD
+      // ==============================
+
+      if (!employees.length) {
+
+        await connection.rollback()
+
+        console.log(`[RFID] Unknown card: ${uid}`)
+
+        return res.status(404).json({
+          success: false,
+          action: 'unregistered',
+          message: 'RFID card is not registered'
+        })
+
+      }
+
+      const employee = employees[0]
+
+      // ==============================
+      // INACTIVE EMPLOYEE
+      // ==============================
+
+      if (Number(employee.is_active) !== 1) {
+
+        await connection.rollback()
+
+        return res.status(403).json({
+          success: false,
+          action: 'inactive',
+          message: 'Employee is inactive'
+        })
+
+      }
+
+      // ==============================
+      // DUPLICATE SCAN PREVENTION
+      // ==============================
+
+      const now = Date.now()
+
+      for (const [card, timestamp] of recentScans) {
+        if (now - timestamp >= RFID_COOLDOWN) {
+          recentScans.delete(card)
+        }
+      }
+
+      const recentScan = recentScans.get(uid)
+
+      if (
+        recentScan &&
+        now - recentScan < RFID_COOLDOWN
+      ) {
+
+        await connection.rollback()
+
+        return res.json({
+          success: true,
+          action: 'ignored',
+          message: 'Duplicate scan ignored'
+        })
+
+      }
+
+      // ==============================
+      // FIND PREVIOUS ATTENDANCE
+      // ==============================
+
+      const previous = await connection.query(
+        `SELECT event_type, recorded_at
+         FROM attendance_logs
+         WHERE employee_ref = ?
+         ORDER BY id DESC
+         LIMIT 1`,
+        [employee.id]
+      )
+
+      // Database-level cooldown check
+
+      if (previous.length > 0) {
+
+        const lastScanTime = new Date(
+          previous[0].recorded_at
+        ).getTime()
+
+        if (
+          Date.now() - lastScanTime < RFID_COOLDOWN
+        ) {
+
+          await connection.rollback()
+
+          return res.json({
+            success: true,
+            action: 'ignored',
+            message: 'Duplicate scan ignored'
+          })
+
+        }
+
+      }
+
+      // ==============================
+      // DETERMINE ENTRY OR EXIT
+      // ==============================
+
+      const event_type =
+        previous.length > 0 &&
+        previous[0].event_type === 'Entry'
+          ? 'Exit'
+          : 'Entry'
+
+      // ==============================
+      // SAVE ATTENDANCE
+      // ==============================
+
+      const result = await connection.query(
+        `INSERT INTO attendance_logs
+         (employee_ref, uid, name, event_type)
+         VALUES (?, ?, ?, ?)`,
+        [
+          employee.id,
+          uid,
+          employee.name,
+          event_type
+        ]
+      )
+
+      await connection.commit()
+
+      recentScans.set(uid, Date.now())
+
+      console.log('================================')
+      console.log('[RFID] ATTENDANCE RECORDED')
+      console.log(`Employee ID: ${employee.employee_id}`)
+      console.log(`Name: ${employee.name}`)
+      console.log(`UID: ${uid}`)
+      console.log(`Event: ${event_type}`)
+      console.log('================================')
+
+      res.status(201).json({
+        success: true,
+        action: 'attendance',
+        id: String(result.insertId),
+        employee_id: employee.employee_id,
+        name: employee.name,
+        uid,
+        event_type,
+        message: `${event_type} recorded successfully`
+      })
+
+    } catch (error) {
+
+      if (connection) {
+        await connection.rollback().catch(() => {})
+      }
+
+      console.error('[RFID SCAN ERROR]', error)
+
+      res.status(500).json({
+        message: 'Failed to process RFID scan'
+      })
+
+    } finally {
+
+      if (connection) {
+        connection.release()
+      }
+
+    }
+
+  }
+)
+
+// ==============================
+// LEGACY ATTENDANCE API
+// ==============================
+
+// Retained for compatibility.
+// All new physical RFID scans must use /api/rfid/scan.
+
+app.post('/api/attendance', requireDevice, (req, res) => {
+
+  res.status(410).json({
+    message: 'Use /api/rfid/scan to record RFID attendance'
+  })
+
 })
 
 // ==============================
-// GET ATTENDANCE
+// GET ATTENDANCE LOGS
 // ==============================
 
 app.get('/api/attendance', async (req, res) => {
   try {
+
     const rows = await pool.query(`
-      SELECT * FROM attendance_logs
-      ORDER BY id DESC
+      SELECT
+        a.id,
+        a.employee_ref,
+        e.employee_id,
+        a.uid,
+        a.name,
+        a.event_type,
+        a.recorded_at
+      FROM attendance_logs a
+      LEFT JOIN employees e
+        ON a.employee_ref = e.id
+      ORDER BY a.id DESC
     `)
 
     res.json(rows)
 
   } catch (error) {
+
+    console.error('[ATTENDANCE ERROR]', error)
+
     res.status(500).json({
       message: 'Failed to fetch attendance'
     })
+
   }
 })
 
@@ -295,6 +1122,7 @@ app.get('/api/attendance', async (req, res) => {
 
 app.post('/api/hazards', async (req, res) => {
   try {
+
     const {
       level = 'critical',
       message
@@ -321,11 +1149,13 @@ app.post('/api/hazards', async (req, res) => {
     })
 
   } catch (error) {
+
     console.error('[HAZARD ERROR]', error)
 
     res.status(500).json({
       message: 'Failed to record hazard'
     })
+
   }
 })
 
@@ -335,6 +1165,7 @@ app.post('/api/hazards', async (req, res) => {
 
 app.get('/api/hazards', async (req, res) => {
   try {
+
     const rows = await pool.query(`
       SELECT * FROM hazard_alerts
       ORDER BY id DESC
@@ -344,9 +1175,13 @@ app.get('/api/hazards', async (req, res) => {
     res.json(rows)
 
   } catch (error) {
+
+    console.error('[HAZARD ERROR]', error)
+
     res.status(500).json({
       message: 'Failed to fetch hazard alerts'
     })
+
   }
 })
 
@@ -355,11 +1190,13 @@ app.get('/api/hazards', async (req, res) => {
 // ==============================
 
 app.use((req, res) => {
+
   res.status(404).json({
     message: 'API route not found',
     method: req.method,
     path: req.originalUrl
   })
+
 })
 
 // ==============================
@@ -368,26 +1205,47 @@ app.use((req, res) => {
 
 async function startServer() {
   try {
+
     if (!process.env.JWT_SECRET) {
-      throw new Error('JWT_SECRET is missing from .env')
+      throw new Error(
+        'JWT_SECRET is missing from .env'
+      )
+    }
+
+    if (!RFID_DEVICE_KEY) {
+      throw new Error(
+        'RFID_DEVICE_KEY is missing from .env'
+      )
     }
 
     await initDatabase()
 
     app.listen(PORT, '0.0.0.0', () => {
+
       console.log('================================')
       console.log('       NEXUS BACKEND SERVER')
       console.log('================================')
       console.log(`Server: http://localhost:${PORT}`)
       console.log('Database: Connected')
       console.log('Authentication: Enabled')
+      console.log('Employee Registration: Enabled')
+      console.log('RFID Scan Registration: Enabled')
+      console.log('Automatic Entry/Exit: Enabled')
+      console.log('Duplicate Protection: Enabled')
+      console.log('RFID Device Authentication: Enabled')
+      console.log('Registration Timeout: 30 seconds')
+      console.log('RFID Cooldown: 3 seconds')
       console.log('Status: Online')
       console.log('================================')
+
     })
 
   } catch (error) {
+
     console.error('Server startup failed:', error)
+
     process.exit(1)
+
   }
 }
 

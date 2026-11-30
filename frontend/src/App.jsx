@@ -6,9 +6,7 @@ import {
   Camera,
   UserCheck,
   Info,
-  Bell,
-  ShieldCheck,
-  ShieldAlert
+  Bell
 } from 'lucide-react'
 
 import { useTelemetry } from './hooks/useTelemetry'
@@ -20,7 +18,10 @@ import { CameraPage } from './pages/Camera'
 import { Attendance } from './pages/Attendance'
 import { About } from './pages/About'
 
+// ==============================
 // NAVIGATION ITEMS
+// ==============================
+
 const NAV = [
   ['dashboard', 'Dashboard', LayoutDashboard],
   ['warning', 'Warning', TriangleAlert],
@@ -31,92 +32,167 @@ const NAV = [
 
 export default function App() {
 
+  // ==============================
   // CURRENT PAGE
+  // ==============================
+
   const [page, setPage] = useState('dashboard')
 
-  // AUTHENTICATION: verify the saved token with the backend on page load
+  // ==============================
+  // AUTHENTICATION
+  // ==============================
+
   const [authenticated, setAuthenticated] = useState(false)
   const [authChecking, setAuthChecking] = useState(true)
   const [currentUser, setCurrentUser] = useState(null)
 
-  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
+  const API_URL =
+    import.meta.env.VITE_API_URL || 'http://localhost:5000'
+
+  // ==============================
+  // VERIFY SAVED LOGIN SESSION
+  // ==============================
 
   useEffect(() => {
+
     const token = localStorage.getItem('nexus-token')
+
     if (!token) {
       setAuthChecking(false)
       return
     }
 
     fetch(`${API_URL}/api/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: {
+        Authorization: `Bearer ${token}`
+      },
     })
+
       .then(async (response) => {
+
         const data = await response.json().catch(() => ({}))
-        if (!response.ok) throw new Error(data.message || 'Session expired')
+
+        if (!response.ok) {
+          throw new Error(data.message || 'Session expired')
+        }
+
         setCurrentUser(data.user)
         setAuthenticated(true)
+
       })
+
       .catch(() => {
+
         localStorage.removeItem('nexus-token')
         setCurrentUser(null)
         setAuthenticated(false)
-      })
-      .finally(() => setAuthChecking(false))
-  }, [])
 
+      })
+
+      .finally(() => {
+        setAuthChecking(false)
+      })
+
+  }, [API_URL])
+
+  // ==============================
   // LOGIN FUNCTION
+  // ==============================
+
   const login = (data) => {
+
     localStorage.setItem('nexus-token', data.token)
+
     setCurrentUser(data.user)
     setAuthenticated(true)
+
   }
 
+  // ==============================
   // LOGOUT FUNCTION
+  // ==============================
+
   const logout = () => {
+
     localStorage.removeItem('nexus-token')
+
     setCurrentUser(null)
     setAuthenticated(false)
     setPage('dashboard')
+
   }
 
+  // ==============================
   // ROBOT TELEMETRY
+  // ==============================
+
   const d = useTelemetry()
   const { t } = d
 
+  // ==============================
   // ATTENDANCE ACCESS CONTROL
-  // Attendance is available only in Office mode
+  // ==============================
+
+  // Attendance is available only in Office Mode
+
   useEffect(() => {
+
     if (t.mode !== 'office' && page === 'attendance') {
       setPage('dashboard')
     }
+
   }, [t.mode, page])
 
+  // ==============================
   // ALERT COUNT
+  // ==============================
+
   const alerts = d.events.filter(
     (e) => e.level === 'critical'
   ).length
 
+  // ==============================
   // SYSTEM STATUS
+  // ==============================
+
   const secure = t.state !== 'alert'
 
+  // ==============================
   // PAGE TITLE
+  // ==============================
+
   const title =
     NAV.find((n) => n[0] === page)?.[1] || 'Dashboard'
 
-  // CHECKING OR SHOWING LOGIN PAGE
+  // ==============================
+  // CHECKING LOGIN SESSION
+  // ==============================
+
   if (authChecking) {
-    return <div className="auth-screen"><p>Checking NEXUS session...</p></div>
+    return (
+      <div className="auth-screen">
+        <p>Checking NEXUS session...</p>
+      </div>
+    )
   }
+
+  // ==============================
+  // LOGIN PAGE
+  // ==============================
 
   if (!authenticated) {
     return <Auth onLogin={login} />
   }
 
+  // ==============================
+  // MAIN APPLICATION
+  // ==============================
+
   return (
     <div className="app">
 
       {/* SIDEBAR */}
+
       <aside className="side">
 
         <div className="brand">
@@ -124,11 +200,14 @@ export default function App() {
         </div>
 
         {/* NAVIGATION */}
+
         <nav>
+
           {NAV
             .filter(([id]) =>
               id !== 'attendance' || t.mode === 'office'
             )
+
             .map(([id, label, Icon]) => (
 
               <button
@@ -151,6 +230,7 @@ export default function App() {
               </button>
 
             ))}
+
         </nav>
 
         <small className="ver">
@@ -160,19 +240,32 @@ export default function App() {
       </aside>
 
       {/* MAIN CONTENT */}
+
       <main>
 
         {/* TOP HEADER */}
+
         <header className="top">
 
           <div>
+
             <h1>{title}</h1>
-            <p>Welcome back, {currentUser?.name || currentUser?.nexId || 'User'}</p>
+
+            <p>
+              Welcome back, {
+                currentUser?.fullName ||
+                currentUser?.name ||
+                currentUser?.nexId ||
+                'User'
+              }
+            </p>
+
           </div>
 
           <div className="who">
 
             {/* NOTIFICATION BUTTON */}
+
             <button
               className="icon-btn"
               aria-label={`${alerts} critical alerts`}
@@ -186,16 +279,31 @@ export default function App() {
             </button>
 
             {/* USER DETAILS */}
+
             <div className="user">
-              <strong>{currentUser?.nexId || 'NEXUS User'}</strong>
-              <span>{currentUser?.role || 'operator'}</span>
+
+              <strong>
+                {currentUser?.nexId || 'NEXUS User'}
+              </strong>
+
+              <span>
+                {currentUser?.role || 'operator'}
+              </span>
+
             </div>
+
+            {/* USER AVATAR */}
 
             <div className="avatar">
-              {(currentUser?.nexId || 'NX').slice(0, 2).toUpperCase()}
+
+              {(currentUser?.nexId || 'NX')
+                .slice(0, 2)
+                .toUpperCase()}
+
             </div>
 
-            {/* LOGOUT */}
+            {/* LOGOUT BUTTON */}
+
             <button
               className="logout-btn"
               onClick={logout}
@@ -208,36 +316,52 @@ export default function App() {
         </header>
 
         {/* DYNAMIC PAGE CONTENT */}
+
         <div className="content">
 
           {/* DASHBOARD */}
+
           {page === 'dashboard' && (
+
             <Dashboard
               t={t}
               setMode={d.setMode}
             />
+
           )}
 
           {/* WARNINGS */}
+
           {page === 'warning' && (
+
             <Warnings {...d} />
+
           )}
 
           {/* CAMERA */}
+
           {page === 'camera' && (
+
             <CameraPage
               state={t.state}
             />
+
           )}
 
           {/* ATTENDANCE - OFFICE MODE ONLY */}
+
           {page === 'attendance' && t.mode === 'office' && (
+
             <Attendance {...d} />
+
           )}
 
           {/* ABOUT */}
+
           {page === 'about' && (
+
             <About />
+
           )}
 
         </div>
